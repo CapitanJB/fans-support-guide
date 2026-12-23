@@ -60,9 +60,43 @@ npm install
 4. Copy the CSV URLs and paste them into your `.env` file.
 
 #### 🤖 AI Skill & CLI Validator for Stadium Rules (`/stadium-rules`)
-This repository includes a workspace skill at `.agents/skills/stadium-rules/SKILL.md` to extract official venue regulations (PDF, URL, image, or text) into validated `STADIUM_RULES` rows.
+This repository ships with a reusable AI Agent Skill following the `.agents/skills/` convention to turn any official stadium or tournament regulation (PDF, URL, image, or pasted text) into validated `STADIUM_RULES` rows ready for Google Sheets—strictly preserving literal rules and flagging ambiguities or unlabelled pictograms for human review.
 
-You can also validate and export any CSV manually via CLI:
+**Skill package structure:**
+- `.agents/skills/stadium-rules/SKILL.md` — Core extraction workflow and literal-fidelity guardrails.
+- `.agents/skills/stadium-rules/references/schema-and-icons.md` — Column schema, `rules_id` naming convention, and standard emoji catalog.
+- `.agents/skills/stadium-rules/scripts/validate_rules_csv.mjs` — Zero-dependency Node.js validator and CSV/TSV/clipboard exporter.
+
+**Option A — Agents with automatic `.agents/skills/` discovery (e.g., Antigravity, Codex, etc.):**
+Invoke the slash command directly from this workspace (if you just pulled changes, reload skills with `/skills reload` if your client supports it):
+```text
+/stadium-rules [Stadium / Competition] <PDF path, official URL, image, or pasted text>
+```
+
+Examples:
+```text
+# Local PDF + official link
+/stadium-rules Wembley Stadium (London) ./regulations/wembley.pdf | Official URL: https://www.wembleystadium.com/...
+
+# Direct official web page
+/stadium-rules Stade de France https://www.stadefrance.com/en/practical-information/prohibited-items
+
+# Pasted regulation text
+/stadium-rules City Arena (Example City) | Official URL: https://example.com/rules
+[paste official regulation text here]
+```
+
+**Option B — Any other AI coding assistant (Cursor, Claude, ChatGPT, Windsurf, etc.):**
+Point your assistant to the skill instructions and provide your source regulation:
+> *"Follow `.agents/skills/stadium-rules/SKILL.md` and `.agents/skills/stadium-rules/references/schema-and-icons.md` to extract the stadium rules for [Stadium - City] from the attached document/URL, then validate the output with `validate_rules_csv.mjs`."*
+
+**What the skill produces & how to import into Google Sheets:**
+1. A proposed `rules_id` (e.g., `STADE_DE_FRANCE_PARIS`) to place in column **`I` (`rules_id`)** of the `MATCHES` tab.
+2. A **headerless CSV** (`--out-csv ... --no-header`) ready to import in the `STADIUM_RULES` tab via **File → Import → Upload → Append to current sheet** (Separator: Comma), avoiding duplicate headers and terminal tab-expansion issues.
+3. Optional **TSV with real tabs** copied straight to your clipboard (`--clipboard`) so you can press `Ctrl + V` in the first empty cell of column `A`.
+4. An **Items for Human Review** checklist highlighting missing dimensions, organizer-dependent rules, or pictograms without matching written text.
+
+**Manual CLI validation & export:**
 ```bash
 # Validate and export a headerless CSV ready for Google Sheets ("Append to current sheet")
 node .agents/skills/stadium-rules/scripts/validate_rules_csv.mjs path/to/rules.csv --out-csv append.csv --no-header
@@ -70,6 +104,10 @@ node .agents/skills/stadium-rules/scripts/validate_rules_csv.mjs path/to/rules.c
 # Validate, save a real-tab TSV file, and copy directly to the system clipboard
 node .agents/skills/stadium-rules/scripts/validate_rules_csv.mjs path/to/rules.csv --tsv --no-header --out-tsv rules.tsv --clipboard
 ```
+
+**Customizing for your fork:**
+- Adjust the target output language or tone in `.agents/skills/stadium-rules/SKILL.md` (by default it follows `defaultLang` in `src/i18n/ui.ts` or the language requested in your prompt).
+- Customize or extend the emoji mapping in `.agents/skills/stadium-rules/references/schema-and-icons.md`.
 
 #### Firebase
 1. Create a project in the [Firebase Console](https://console.firebase.google.com/).
