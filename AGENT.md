@@ -28,13 +28,14 @@ Development follows industry-standard practices:
 - **Performance**: 1MB limit for the initial bundle.
 
 ## 5. Workflow
-1. **Planning**: Identify the need and create a task.
-2. **Branching**: `git checkout develop` -> `git checkout -b feature/ID-description`.
-3. **Development**: Implement logic following technical requirements.
-4. **Local Validation**: Test in a Netlify-like environment before integrating.
-5. **Integration**: Merge to `develop` immediately after completion to avoid divergence.
-6. **Production Deployment**: Deployment to `main` is done via Pull Request from `develop`.
-7. **Documentation**: Clear comments and updated README.md.
+1. **Planning**: Identify the need and create a task or GitHub issue.
+2. **Local Branch Sync**: Always keep local `main` and `develop` branches synced with `origin` (`git fetch --prune origin` and fast-forward update on both branches, leaving `develop` active) at session start, before creating a new branch, and after PRs are merged on GitHub to avoid false divergences.
+3. **Branching**: `git checkout develop` -> `git checkout -b feature/ID-description`.
+4. **Development**: Implement logic following technical requirements.
+5. **Local Validation**: Test in a Netlify-like environment (`npm run dev:netlify` / `npm run build`) before integrating.
+6. **Integration**: Merge to `develop` immediately after completion to avoid divergence.
+7. **Production Deployment**: Deployment to `main` is done via Pull Request from `develop`.
+8. **Documentation**: Clear comments and updated `README.md`.
 
 ## 6. Conversation Instructions
 Always present a plan before executing any technical or administrative task.
