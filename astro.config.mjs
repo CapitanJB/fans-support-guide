@@ -19,9 +19,9 @@ export default defineConfig({
         'screenshot-mobile.png'
       ],
       manifest: {
-        name: 'Guía para Aficionados - World Cup 2026',
-        short_name: 'Guía Aficionados',
-        description: 'Guía para aficionados al fútbol. Mapas offline y alertas.',
+        name: 'Fans Support Guide',
+        short_name: 'Fans Guide',
+        description: 'Offline-first PWA guide for football fans. Maps, logistics, and safety alerts.',
         theme_color: '#000000',
         background_color: '#ffffff',
         display: 'standalone',
@@ -44,7 +44,7 @@ export default defineConfig({
             sizes: '500x500',
             type: 'image/png',
             form_factor: 'narrow',
-            label: 'Interfaz Móvil'
+            label: 'Mobile Interface'
           }
         ]
       },

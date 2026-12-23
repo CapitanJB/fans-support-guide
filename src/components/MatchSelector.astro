@@ -1,154 +1,272 @@
 ---
 /**
- * MatchSelector.astro - Selection of the active match context
+ * MatchSelector.astro - Card-based selection of the active match context
  */
 import { useTranslations } from '../i18n/utils';
 const t = useTranslations();
+
+const i18nPayload = {
+  emptyMsg: t('selector.empty'),
+  errorMsg: t('selector.error'),
+  venueFallback: t('selector.venue_fallback')
+};
 ---
 
 <section class="match-selector-container">
-  <label for="match-select">{t('selector.label')}</label>
-  <div class="select-wrapper">
-    <select id="match-select" class="match-select">
-      <option value="" disabled selected>{t('selector.loading')}</option>
-    </select>
-    <span class="select-arrow">▼</span>
+  <label>{t('selector.label')}</label>
+  <div id="match-cards-container" class="cards-scroll">
+    <div class="loading-state">{t('selector.loading')}</div>
   </div>
+  <script type="application/json" id="match-selector-i18n" set:html={JSON.stringify(i18nPayload)} />
 </section>
 
-<style>
+<style is:global>
   .match-selector-container {
-    background: var(--bg-secondary);
-    padding: 1rem;
-    border-radius: 12px;
-    margin-bottom: 1.5rem;
-    border: 2px solid var(--text-primary);
-    box-shadow: 4px 4px 0 var(--text-primary);
+    margin-bottom: 2rem;
   }
 
-  label {
+  .match-selector-container label {
     display: block;
     font-size: 0.75rem;
     font-weight: bold;
     text-transform: uppercase;
     color: var(--text-secondary);
-    margin-bottom: 0.5rem;
+    margin-bottom: 0.75rem;
+    padding-left: 5px;
   }
 
-  .select-wrapper {
+  .cards-scroll {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    padding: 10px 5px 20px 5px;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .cards-scroll::-webkit-scrollbar { display: none; }
+
+  .match-card {
+    flex: 0 0 240px;
+    background: var(--bg-secondary);
+    border: 2px solid var(--border);
+    border-radius: 16px;
+    padding: 1.25rem;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 4px 6px var(--card-shadow);
     position: relative;
+    border-top: 5px solid transparent;
+  }
+
+  .match-card:hover {
+    transform: translateY(-5px);
+    border-color: var(--text-primary);
+  }
+
+  .match-card.active {
+    border-color: var(--accent) !important;
+    border-top-color: var(--accent) !important;
+    background: var(--bg-primary) !important;
+    box-shadow: 0 10px 25px rgba(211, 47, 47, 0.2) !important;
+    transform: translateY(-8px) scale(1.05) !important;
+    z-index: 2;
+  }
+
+  .match-card.active .match-date {
+    color: var(--accent) !important;
+    font-weight: 900;
+  }
+
+  .match-competition {
+    font-size: 0.7rem;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--accent);
+    background: var(--bg-primary);
+    border: 1px solid var(--border);
+    padding: 2px 6px;
+    border-radius: 4px;
+    display: inline-block;
+    align-self: flex-start;
+    margin-bottom: 6px;
+  }
+
+  .match-date {
+    font-size: 0.8rem;
+    font-weight: bold;
+    color: var(--text-secondary);
+    margin-bottom: 8px;
+    text-transform: uppercase;
+  }
+
+  .match-teams {
+    font-size: 1.2rem;
+    font-weight: 900;
+    line-height: 1.2;
+    margin-bottom: 12px;
+    color: var(--text-primary);
+  }
+
+  .match-venue {
+    font-size: 0.85rem;
+    color: var(--text-secondary);
     display: flex;
     align-items: center;
+    gap: 4px;
   }
 
-  .match-select {
-    width: 100%;
-    appearance: none;
-    background: var(--bg-primary);
-    color: var(--text-primary);
-    border: 1px solid var(--border);
-    padding: 0.75rem 1rem;
-    border-radius: 8px;
-    font-size: 1rem;
-    font-weight: bold;
-    cursor: pointer;
-    outline: none;
-  }
-
-  .match-select:focus {
-    border-color: var(--accent);
-  }
-
-  .select-arrow {
-    position: absolute;
-    right: 1rem;
-    pointer-events: none;
-    font-size: 0.8rem;
+  .loading-state {
+    padding: 20px;
     color: var(--text-secondary);
+    font-style: italic;
   }
 </style>
 
-<script is:inline define:vars={{
-  emptyMsg: t('selector.empty'),
-  venueFallback: t('selector.venue_fallback')
-}}>
-  import { getSurvivalData } from '../services/match-service';
+<script>
+  import { getSurvivalData, type Match } from '../services/match-service';
 
-  const select = document.getElementById('match-select');
+  const container = document.getElementById('match-cards-container');
+  const i18nEl = document.getElementById('match-selector-i18n');
+  const i18n = i18nEl?.textContent
+    ? JSON.parse(i18nEl.textContent)
+    : { emptyMsg: 'No matches available', errorMsg: 'Error loading data', venueFallback: 'Venue' };
+
   const STORAGE_KEY = 'selected_match_id';
 
+  function parseMatchTimestamp(dateStr: string): number {
+    const trimmed = (dateStr || '').trim();
+    if (trimmed.includes('/')) {
+      const p = trimmed.split('/');
+      if (p.length === 3) {
+        return new Date(Number(p[2]), Number(p[1]) - 1, Number(p[0])).getTime();
+      }
+    }
+    const parsed = Date.parse(trimmed);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+
+  function formatMatchDate(dateStr: string): string {
+    const trimmed = (dateStr || '').trim();
+    const slashParts = trimmed.split('/');
+    if (slashParts.length === 3) {
+      return `${slashParts[0]}/${slashParts[1]}`;
+    }
+    const isoParts = trimmed.split('-');
+    if (isoParts.length === 3) {
+      return `${isoParts[2]}/${isoParts[1]}`;
+    }
+    return trimmed;
+  }
+
   async function initSelector() {
+    if (!container) return;
+
     try {
       const { matches } = await getSurvivalData();
-      
-      if (!select) return;
 
       if (matches.length === 0) {
-        select.innerHTML = `<option value="">${emptyMsg}</option>`;
+        container.textContent = '';
+        const emptyDiv = document.createElement('div');
+        emptyDiv.className = 'loading-state';
+        emptyDiv.textContent = i18n.emptyMsg;
+        container.appendChild(emptyDiv);
         return;
       }
 
-      // Fill options
-      select.innerHTML = matches.map(m => {
-        // Parse date for better display
-        const dateParts = m.date.split('/');
-        const dateFormatted = dateParts.length === 3 ? `${dateParts[0]}/${dateParts[1]}` : m.date;
-        
-        return `<option value="${m.id}">${dateFormatted} - ${m.homeTeam} vs ${m.awayTeam} - ${m.city || m.stadium?.city || venueFallback}</option>`;
-      }).join('');
+      const sortedMatches = [...matches].sort(
+        (a, b) => parseMatchTimestamp(a.date) - parseMatchTimestamp(b.date)
+      );
 
-      // Determine initial selection
-      let selectedId = localStorage.getItem(STORAGE_KEY);
-      
-      if (!selectedId || !matches.find(m => m.id === selectedId)) {
-        const now = new Date();
-        now.setHours(0, 0, 0, 0); // Comparar solo la fecha
+      // Deep-link ?match=ID takes priority, then localStorage, otherwise first upcoming match
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlMatchId = urlParams.get('match');
 
-        // Buscar el primer partido futuro o de hoy
-        const nextMatch = matches.find(m => {
-          const parts = m.date.split('/');
-          // Asumimos formato DD/MM/YYYY
-          if (parts.length === 3) {
-            const matchDate = new Date(Number(parts[2]), Number(parts[1]) - 1, Number(parts[0]));
-            return matchDate >= now;
-          }
-          return true; // Fallback si el formato no es el esperado
-        });
-
-        // Si hay uno futuro, lo usamos. Si no, cogemos el último de la lista (más reciente en el pasado).
-        selectedId = nextMatch ? nextMatch.id : matches[matches.length - 1].id;
+      let selectedId = urlMatchId || localStorage.getItem(STORAGE_KEY);
+      if (!selectedId || !sortedMatches.some((m) => m.id === selectedId)) {
+        selectedId = sortedMatches[0].id;
       }
 
-      select.value = selectedId;
-      
-      // Dispatch initial state
-      const initialMatch = matches.find(m => m.id === selectedId);
+      renderCards(sortedMatches, selectedId);
+
+      const initialMatch = sortedMatches.find((m) => m.id === selectedId);
       if (initialMatch) {
         dispatchMatchChange(selectedId, initialMatch);
       }
-
-      // Listen for changes
-      select.addEventListener('change', () => {
-        const newMatch = matches.find(m => m.id === select.value);
-        if (newMatch) {
-          localStorage.setItem(STORAGE_KEY, newMatch.id);
-          dispatchMatchChange(newMatch.id, newMatch);
-        }
-      });
-
     } catch (error) {
       console.error('Error initializing match selector:', error);
+      container.textContent = '';
+      const errDiv = document.createElement('div');
+      errDiv.className = 'loading-state';
+      errDiv.textContent = i18n.errorMsg;
+      container.appendChild(errDiv);
     }
   }
 
-  function dispatchMatchChange(id, match) {
-    console.log('Dispatching match:selected', id);
-    window.dispatchEvent(new CustomEvent('match:selected', {
-      detail: { id, match }
-    }));
+  function renderCards(matches: Match[], selectedId: string) {
+    if (!container) return;
+
+    const fragment = document.createDocumentFragment();
+
+    for (const m of matches) {
+      const card = document.createElement('div');
+      card.className = `match-card${m.id === selectedId ? ' active' : ''}`;
+      card.dataset.id = m.id;
+
+      if (m.competition) {
+        const compDiv = document.createElement('div');
+        compDiv.className = 'match-competition';
+        compDiv.textContent = `🏆 ${m.competition}`;
+        card.appendChild(compDiv);
+      }
+
+      const dateDiv = document.createElement('div');
+      dateDiv.className = 'match-date';
+      dateDiv.textContent = `📅 ${formatMatchDate(m.date)} - ${m.time}`;
+      card.appendChild(dateDiv);
+
+      const teamsDiv = document.createElement('div');
+      teamsDiv.className = 'match-teams';
+      teamsDiv.appendChild(document.createTextNode(m.homeTeam));
+      teamsDiv.appendChild(document.createElement('br'));
+      teamsDiv.appendChild(document.createTextNode(`vs ${m.awayTeam}`));
+      card.appendChild(teamsDiv);
+
+      const venueDiv = document.createElement('div');
+      venueDiv.className = 'match-venue';
+      venueDiv.textContent = `📍 ${m.city || m.stadium?.city || i18n.venueFallback}`;
+      card.appendChild(venueDiv);
+
+      card.addEventListener('click', () => {
+        localStorage.setItem(STORAGE_KEY, m.id);
+        container.querySelectorAll('.match-card').forEach((c) => c.classList.remove('active'));
+        card.classList.add('active');
+        dispatchMatchChange(m.id, m);
+        card.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+      });
+
+      fragment.appendChild(card);
+    }
+
+    container.replaceChildren(fragment);
+
+    setTimeout(() => {
+      const activeCard = container.querySelector('.match-card.active');
+      activeCard?.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }, 100);
   }
 
-  // Ensure client-side execution
+  function dispatchMatchChange(id: string, match: Match) {
+    window.dispatchEvent(
+      new CustomEvent('match:selected', {
+        detail: { id, match }
+      })
+    );
+  }
+
   document.addEventListener('astro:page-load', initSelector);
   if (document.readyState === 'complete') initSelector();
   else window.addEventListener('load', initSelector);
