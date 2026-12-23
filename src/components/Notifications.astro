@@ -1,13 +1,19 @@
 ---
-// Notifications.astro - Component for Firebase Messaging
+// Notifications.astro - Component for Firebase Cloud Messaging
 import { useTranslations } from '../i18n/utils';
 const t = useTranslations();
+
+const i18nPayload = {
+  successTitle: t('notif.success_title'),
+  successBody: t('notif.success_body'),
+  defaultToastTitle: t('notif.toast_title')
+};
 ---
 
 <div id="notif-container" class="hidden">
   <div class="notif-banner">
     <p>{t('notif.banner_text')}</p>
-    <button id="btn-subscribe">{t('notif.subscribe_btn')}</button>
+    <button id="btn-subscribe" type="button">{t('notif.subscribe_btn')}</button>
   </div>
 </div>
 
@@ -19,8 +25,10 @@ const t = useTranslations();
       <p id="toast-body"></p>
     </div>
   </div>
-  <button id="toast-close">×</button>
+  <button id="toast-close" type="button">×</button>
 </div>
+
+<script type="application/json" id="notifications-i18n" set:html={JSON.stringify(i18nPayload)} />
 
 <style>
   #notif-container {
@@ -52,7 +60,6 @@ const t = useTranslations();
     opacity: 0.9;
   }
 
-  /* Toast Styles */
   .toast {
     position: fixed;
     bottom: 20px;
@@ -80,28 +87,28 @@ const t = useTranslations();
   .toast-icon { font-size: 1.5rem; }
   .toast-text strong { display: block; font-size: 0.9rem; color: var(--accent); }
   .toast-text p { margin: 0; font-size: 0.85rem; }
-  #toast-close { 
-    background: transparent; 
-    border: none; 
-    color: var(--text-secondary); 
-    font-size: 1.2rem; 
+  #toast-close {
+    background: transparent;
+    border: none;
+    color: var(--text-secondary);
+    font-size: 1.2rem;
     cursor: pointer;
     padding: 0 5px;
   }
   #toast-close:hover { color: var(--text-primary); }
 </style>
 
-<script is:inline define:vars={{
-  successTitle: t('notif.success_title'),
-  successBody: t('notif.success_body'),
-  defaultToastTitle: t('notif.toast_title'),
-  apiKey: "YOUR_API_KEY" // Fallback to avoid breaking if config is missing
-}}>
-  import { initializeApp } from "firebase/app";
-  import { getMessaging, getToken, onMessage } from "firebase/messaging";
-  import { firebaseConfig, VAPID_KEY } from "../services/firebase-config";
+<script>
+  import { getApps, initializeApp } from 'firebase/app';
+  import { getMessaging, getToken, onMessage } from 'firebase/messaging';
+  import { firebaseConfig, VAPID_KEY } from '../services/firebase-config';
 
-  const showToast = (title, body) => {
+  const i18nEl = document.getElementById('notifications-i18n');
+  const i18n = i18nEl?.textContent
+    ? JSON.parse(i18nEl.textContent)
+    : { successTitle: 'Success!', successBody: 'Alerts enabled.', defaultToastTitle: 'Alert' };
+
+  const showToast = (title: string, body: string) => {
     const toast = document.getElementById('toast');
     const toastTitle = document.getElementById('toast-title');
     const toastBody = document.getElementById('toast-body');
@@ -113,65 +120,55 @@ const t = useTranslations();
     toastBody.textContent = body;
     toast.classList.remove('hidden');
 
-    toastClose.onclick = () => toast.classList.add('hidden');
-    
-    // Auto hide after 10s
+    if (toastClose) {
+      toastClose.onclick = () => toast.classList.add('hidden');
+    }
+
     setTimeout(() => toast.classList.add('hidden'), 10000);
   };
 
+  const getFirebaseApp = () => (getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig));
+
   const initNotifications = async () => {
-    // Si no se han puesto las credenciales reales todavía, no intentamos nada
-    if (firebaseConfig.apiKey === apiKey) return;
+    if (!firebaseConfig.apiKey || firebaseConfig.apiKey === 'YOUR_API_KEY') return;
+    if (typeof Notification === 'undefined') return;
 
     const container = document.getElementById('notif-container');
     const btn = document.getElementById('btn-subscribe');
 
-    // Solo mostramos el banner si no tenemos permiso
+    const app = getFirebaseApp();
+    const messaging = getMessaging(app);
+
     if (Notification.permission === 'default') {
       container?.classList.remove('hidden');
     } else if (Notification.permission === 'granted') {
-      // Si ya tenemos permiso, obtenemos el token automáticamente para que lo veas en consola
       try {
-        const app = initializeApp(firebaseConfig);
-        const messaging = getMessaging(app);
-        const currentToken = await getToken(messaging, { vapidKey: VAPID_KEY });
-        if (currentToken) {
-          console.log('🚀 Tu Token FCM actual es:', currentToken);
-        }
+        await getToken(messaging, { vapidKey: VAPID_KEY });
       } catch (err) {
-        console.error('Error al recuperar token existente:', err);
+        console.error('Error retrieving existing FCM token:', err);
       }
     }
 
     btn?.addEventListener('click', async () => {
       try {
-        const app = initializeApp(firebaseConfig);
-        const messaging = getMessaging(app);
-
         const permission = await Notification.requestPermission();
         if (permission === 'granted') {
           const currentToken = await getToken(messaging, { vapidKey: VAPID_KEY });
           if (currentToken) {
-            console.log('Token FCM:', currentToken);
             container?.classList.add('hidden');
-            showToast(successTitle, successBody);
+            showToast(i18n.successTitle, i18n.successBody);
           }
         }
       } catch (error) {
-        console.error('Error al suscribir:', error);
+        console.error('Error subscribing to notifications:', error);
       }
     });
 
-    // Escuchar mensajes en primer plano (con la app abierta)
-    const app = initializeApp(firebaseConfig);
-    const messaging = getMessaging(app);
     onMessage(messaging, (payload) => {
-      console.log('Mensaje recibido en primer plano:', payload);
-      showToast(payload.notification?.title || defaultToastTitle, payload.notification?.body || '');
+      showToast(payload.notification?.title || i18n.defaultToastTitle, payload.notification?.body || '');
     });
   };
 
-  // Asegurar ejecución en el cliente
   document.addEventListener('astro:page-load', initNotifications);
   if (document.readyState === 'complete') {
     initNotifications();
