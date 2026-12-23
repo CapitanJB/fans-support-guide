@@ -1,92 +1,42 @@
 ---
 /**
- * StadiumRules.astro - Pocket guide for stadium security
+ * StadiumRules.astro - Dynamic pocket guide for stadium security rules
+ * Loads rules contextually from Google Sheets (STADIUM_RULES) via match:selected
  */
 import { useTranslations } from '../i18n/utils';
 const t = useTranslations();
 
-const prohibited = [
-  { item: t('rules.item.glass'), icon: "🚫" },
-  { item: t('rules.item.bags_large'), icon: "🚫" },
-  { item: t('rules.item.cameras'), icon: "📷" },
-  { item: t('rules.item.umbrellas'), icon: "☂️" },
-  { item: t('rules.item.lasers'), icon: "✨" },
-  { item: t('rules.item.batteries_large'), icon: "🔋" }
-];
-
-const permitted = [
-  { item: t('rules.item.plastic_bottles'), icon: "✅" },
-  { item: t('rules.item.bags_small'), icon: "👛" },
-  { item: t('rules.item.batteries_small'), icon: "📱" },
-  { item: t('rules.item.rain_cape'), icon: "🧥" }
-];
-
-const flagRules = [
-  { item: t('rules.flag.size'), icon: "🏳️" },
-  { item: t('rules.flag.fire'), icon: "🔥" },
-  { item: t('rules.flag.poles'), icon: "📏" },
-  { item: t('rules.flag.positive'), icon: "🤝" },
-  { item: t('rules.flag.commercial'), icon: "🚫" },
-  { item: t('rules.flag.offensive'), icon: "🛑" }
-];
-
-const bagRules = [
-  { item: t('rules.bag.transparent'), icon: "🛍️" },
-  { item: t('rules.bag.small'), icon: "👛" },
-  { item: t('rules.bag.limit'), icon: "👤" }
-];
+const i18nPayload = {
+  defaultTitle: t('rules.title'),
+  prohibitedTitle: t('rules.prohibited'),
+  permittedTitle: t('rules.permitted'),
+  bagsTitle: t('rules.bags'),
+  flagsTitle: t('rules.flags'),
+  officialLinksTitle: t('rules.official_links')
+};
 ---
 
-<section class="rules-container">
-  <button id="rules-toggle" class="rules-header">
-    <h3>{t('rules.title')}</h3>
-    <span id="toggle-icon">▼</span>
-  </button>
-  
-  <div id="rules-content" class="rules-content hidden">
-    <div class="rules-grid">
-      <div class="rules-column prohibited">
-        <h4>{t('rules.prohibited')}</h4>
-        <ul>
-          {prohibited.map(p => (
-            <li><span class="icon">{p.icon}</span> {p.item}</li>
-          ))}
-        </ul>
-      </div>
-      <div class="rules-column permitted">
-        <h4>{t('rules.permitted')}</h4>
-        <ul>
-          {permitted.map(p => (
-            <li><span class="icon">{p.icon}</span> {p.item}</li>
-          ))}
-        </ul>
-      </div>
-    </div>
+<section id="stadium-rules" class="rules-container hidden" aria-labelledby="rules-title">
+  <h3 class="rules-heading">
+    <button
+      id="rules-toggle"
+      type="button"
+      class="rules-header"
+      aria-expanded="false"
+      aria-controls="rules-content"
+    >
+      <span id="rules-title" class="rules-title">{t('rules.title')}</span>
+      <span id="toggle-icon" class="toggle-icon" aria-hidden="true">▼</span>
+    </button>
+  </h3>
 
-    <div class="rules-details">
-      <div class="detail-section">
-        <h5>{t('rules.flags')}</h5>
-        <ul>
-          {flagRules.map(r => (
-            <li><span class="icon">{r.icon}</span> {r.item}</li>
-          ))}
-        </ul>
-      </div>
-      <div class="detail-section">
-        <h5>{t('rules.bags')}</h5>
-        <ul>
-          {bagRules.map(r => (
-            <li><span class="icon">{r.icon}</span> {r.item}</li>
-          ))}
-        </ul>
-      </div>
-    </div>
-
-    <p class="disclaimer">{t('rules.disclaimer')}</p>
+  <div id="rules-content" class="rules-content" hidden="until-found">
+    <!-- Dynamically populated from STADIUM_RULES -->
   </div>
+  <script type="application/json" id="stadium-rules-i18n" set:html={JSON.stringify(i18nPayload)} />
 </section>
 
-<style>
+<style is:global>
   .rules-container {
     background: var(--bg-secondary);
     border: 1px solid var(--border);
@@ -96,39 +46,73 @@ const bagRules = [
     box-shadow: 0 4px 6px var(--card-shadow);
   }
 
-  .rules-header {
+  .rules-container.hidden {
+    display: none;
+  }
+
+  .rules-container .rules-heading {
+    margin: 0;
+  }
+
+  .rules-container .rules-header {
     width: 100%;
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 0.75rem;
     padding: 1rem 1.5rem;
     background: var(--bg-primary);
     border: none;
     color: var(--text-primary);
     cursor: pointer;
-    font-size: inherit;
+    font-size: 1.1rem;
+    font-weight: 700;
     text-align: left;
   }
 
-  .rules-header h3 {
-    margin: 0;
-    font-size: 1.1rem;
+  .rules-container .rules-header:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 
-  .rules-content {
+  .rules-container .rules-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .rules-container .toggle-icon {
+    flex-shrink: 0;
+    display: inline-block;
+    font-size: 0.9rem;
+  }
+
+  .rules-container .rules-header[aria-expanded='true'] .toggle-icon {
+    transform: rotate(180deg);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .rules-container .toggle-icon {
+      transition: transform 0.2s ease;
+    }
+  }
+
+  .rules-container .rules-content {
     padding: 1.5rem;
   }
 
-  .hidden { display: none; }
-
-  .rules-grid {
+  .rules-container .rules-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 1.5rem;
     margin-bottom: 1.5rem;
   }
 
-  .rules-column h4, .detail-section h5 {
+  .rules-container .rules-grid:last-child {
+    margin-bottom: 0;
+  }
+
+  .rules-container .rules-column h4,
+  .rules-container .detail-section h5 {
     margin-top: 0;
     font-size: 0.9rem;
     text-transform: uppercase;
@@ -138,57 +122,372 @@ const bagRules = [
     border-bottom: 2px solid var(--border);
   }
 
-  .prohibited h4 { color: var(--accent); border-color: var(--accent); }
-  .permitted h4 { color: #2e7d32; border-color: #2e7d32; }
+  .rules-container .prohibited h4 {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
 
-  .rules-details {
+  .rules-container .permitted h4 {
+    color: #2e7d32;
+    border-color: #2e7d32;
+  }
+
+  [data-theme='dark'] .rules-container .permitted h4 {
+    color: #66bb6a;
+    border-color: #66bb6a;
+  }
+
+  [data-theme='power-save'] .rules-container .permitted h4 {
+    color: #00e676;
+    border-color: #00e676;
+  }
+
+  .rules-container .rules-details {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 1.5rem;
     padding-top: 1rem;
     border-top: 1px dashed var(--border);
   }
 
-  .detail-section h5 {
+  .rules-container .rules-details:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+
+  .rules-container .detail-section h5 {
     color: var(--text-primary);
     border-bottom-style: dotted;
   }
 
-  ul {
+  .rules-container ul {
     list-style: none;
     padding: 0;
     margin: 0;
   }
 
-  li {
+  .rules-container li {
     font-size: 0.85rem;
     margin-bottom: 8px;
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 10px;
     color: var(--text-primary);
+    line-height: 1.4;
   }
 
-  .icon { font-size: 1rem; }
+  .rules-container li:last-child {
+    margin-bottom: 0;
+  }
 
-  .disclaimer {
+  .rules-container .icon {
+    font-size: 1rem;
+    flex-shrink: 0;
+    line-height: 1.3;
+  }
+
+  .rules-container .rule-text {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .rules-container .disclaimer {
     margin-top: 1.5rem;
+    margin-bottom: 0;
     font-size: 0.75rem;
     color: var(--text-secondary);
     font-style: italic;
     text-align: center;
   }
+
+  .rules-container .disclaimer + .disclaimer {
+    margin-top: 0.5rem;
+  }
+
+  .rules-container .rules-footer {
+    margin-top: 1.25rem;
+    padding-top: 1.25rem;
+    border-top: 1px solid var(--border);
+    text-align: center;
+  }
+
+  .rules-container .official-links-title {
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 0.75rem;
+  }
+
+  .rules-container .official-links-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    justify-content: center;
+  }
+
+  .rules-container .official-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.5rem 0.9rem;
+    background: var(--bg-primary);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    border-radius: 8px;
+    text-decoration: none;
+    font-size: 0.8rem;
+    font-weight: 500;
+    transition: all 0.2s ease;
+  }
+
+  .rules-container .official-link:hover {
+    background: var(--accent);
+    color: #ffffff;
+    text-decoration: none;
+    transform: translateY(-1px);
+  }
+
+  @media (max-width: 480px) {
+    .rules-container .rules-header {
+      padding: 0.9rem 1rem;
+      font-size: 1rem;
+    }
+
+    .rules-container .rules-content {
+      padding: 1rem;
+    }
+  }
+
+  .rules-container .rules-content[hidden] {
+    padding: 0;
+  }
 </style>
 
 <script>
+  import {
+    getSurvivalData,
+    resolveStadiumRules,
+    type Match,
+    type StadiumRuleItem,
+    type StadiumRulesSet
+  } from '../services/match-service';
+
+  const container = document.getElementById('stadium-rules');
   const toggleBtn = document.getElementById('rules-toggle');
+  const titleEl = document.getElementById('rules-title');
   const content = document.getElementById('rules-content');
-  const icon = document.getElementById('toggle-icon');
+  const i18nEl = document.getElementById('stadium-rules-i18n');
+  const i18n = i18nEl?.textContent
+    ? JSON.parse(i18nEl.textContent)
+    : {
+        defaultTitle: '📖 Pocket Guide: Stadium Rules',
+        prohibitedTitle: 'Prohibited',
+        permittedTitle: 'Permitted',
+        bagsTitle: '👜 Bag & Access Policy',
+        flagsTitle: '🏳️ Flag Policy',
+        officialLinksTitle: '🔗 Official Stadium Regulations'
+      };
+
+  let latestRequestId = 0;
+
+  function setExpanded(expanded: boolean) {
+    if (!toggleBtn || !content) return;
+    toggleBtn.setAttribute('aria-expanded', String(expanded));
+    if (expanded) {
+      content.removeAttribute('hidden');
+    } else {
+      content.setAttribute('hidden', 'until-found');
+    }
+  }
 
   toggleBtn?.addEventListener('click', () => {
-    const isHidden = content?.classList.toggle('hidden');
-    if (icon) {
-      icon.textContent = isHidden ? '▼' : '▲';
+    const isExpanded = toggleBtn.getAttribute('aria-expanded') === 'true';
+    setExpanded(!isExpanded);
+  });
+
+  // Automatically expand if browser Find-in-page matches text inside hidden="until-found"
+  content?.addEventListener('beforematch', () => {
+    setExpanded(true);
+  });
+
+  function getSafeHttpUrl(rawUrl?: string): string | null {
+    if (!rawUrl) return null;
+    try {
+      const parsed = new URL(rawUrl);
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        return parsed.href;
+      }
+    } catch {
+      return null;
     }
+    return null;
+  }
+
+  function createRuleList(items: StadiumRuleItem[]): HTMLUListElement {
+    const ul = document.createElement('ul');
+    for (const item of items) {
+      const li = document.createElement('li');
+
+      if (item.icon) {
+        const iconSpan = document.createElement('span');
+        iconSpan.className = 'icon';
+        iconSpan.setAttribute('aria-hidden', 'true');
+        iconSpan.textContent = item.icon;
+        li.appendChild(iconSpan);
+      }
+
+      const textSpan = document.createElement('span');
+      textSpan.className = 'rule-text';
+      textSpan.textContent = item.text;
+      li.appendChild(textSpan);
+
+      ul.appendChild(li);
+    }
+    return ul;
+  }
+
+  function buildHeadingText(rules: StadiumRulesSet, match?: Match): string {
+    if (rules.header?.text) {
+      return rules.header.icon ? `${rules.header.icon} ${rules.header.text}` : rules.header.text;
+    }
+
+    const venueLabel = match?.stadium?.name || match?.city;
+    return venueLabel ? `${i18n.defaultTitle} (${venueLabel})` : i18n.defaultTitle;
+  }
+
+  function renderStadiumRules(rules: StadiumRulesSet, match?: Match) {
+    if (!container || !titleEl || !content) return;
+
+    titleEl.textContent = buildHeadingText(rules, match);
+    const fragment = document.createDocumentFragment();
+
+    // 1. Prohibited & Permitted columns
+    if (rules.prohibited.length > 0 || rules.permitted.length > 0) {
+      const grid = document.createElement('div');
+      grid.className = 'rules-grid';
+
+      if (rules.prohibited.length > 0) {
+        const col = document.createElement('div');
+        col.className = 'rules-column prohibited';
+        const h4 = document.createElement('h4');
+        h4.textContent = i18n.prohibitedTitle;
+        col.appendChild(h4);
+        col.appendChild(createRuleList(rules.prohibited));
+        grid.appendChild(col);
+      }
+
+      if (rules.permitted.length > 0) {
+        const col = document.createElement('div');
+        col.className = 'rules-column permitted';
+        const h4 = document.createElement('h4');
+        h4.textContent = i18n.permittedTitle;
+        col.appendChild(h4);
+        col.appendChild(createRuleList(rules.permitted));
+        grid.appendChild(col);
+      }
+
+      fragment.appendChild(grid);
+    }
+
+    // 2. Bag & Flag detailed rules
+    if (rules.bagRules.length > 0 || rules.flagRules.length > 0) {
+      const details = document.createElement('div');
+      details.className = 'rules-details';
+
+      if (rules.bagRules.length > 0) {
+        const section = document.createElement('div');
+        section.className = 'detail-section';
+        const h5 = document.createElement('h5');
+        h5.textContent = i18n.bagsTitle;
+        section.appendChild(h5);
+        section.appendChild(createRuleList(rules.bagRules));
+        details.appendChild(section);
+      }
+
+      if (rules.flagRules.length > 0) {
+        const section = document.createElement('div');
+        section.className = 'detail-section';
+        const h5 = document.createElement('h5');
+        h5.textContent = i18n.flagsTitle;
+        section.appendChild(h5);
+        section.appendChild(createRuleList(rules.flagRules));
+        details.appendChild(section);
+      }
+
+      fragment.appendChild(details);
+    }
+
+    // 3. Disclaimers
+    for (const disclaimer of rules.disclaimers) {
+      const p = document.createElement('p');
+      p.className = 'disclaimer';
+      p.textContent = disclaimer.icon ? `${disclaimer.icon} ${disclaimer.text}` : disclaimer.text;
+      fragment.appendChild(p);
+    }
+
+    // 4. Official Links (validated http/https only)
+    const validLinks = rules.officialLinks
+      .map((link) => ({ link, safeUrl: getSafeHttpUrl(link.url) }))
+      .filter((entry): entry is { link: StadiumRuleItem; safeUrl: string } => Boolean(entry.safeUrl));
+
+    if (validLinks.length > 0) {
+      const footer = document.createElement('div');
+      footer.className = 'rules-footer';
+
+      const linksTitle = document.createElement('div');
+      linksTitle.className = 'official-links-title';
+      linksTitle.textContent = i18n.officialLinksTitle;
+      footer.appendChild(linksTitle);
+
+      const linksGrid = document.createElement('div');
+      linksGrid.className = 'official-links-grid';
+
+      for (const { link, safeUrl } of validLinks) {
+        const anchor = document.createElement('a');
+        anchor.href = safeUrl;
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+        anchor.className = 'official-link';
+        anchor.textContent = `${link.icon || '📜'} ${link.text}`;
+        linksGrid.appendChild(anchor);
+      }
+
+      footer.appendChild(linksGrid);
+      fragment.appendChild(footer);
+    }
+
+    content.replaceChildren(fragment);
+    container.classList.remove('hidden');
+  }
+
+  async function updateStadiumRules(selectedMatch?: Match, matchId?: string) {
+    if (!container) return;
+
+    const requestId = ++latestRequestId;
+
+    try {
+      const { matches, stadiumRules } = await getSurvivalData();
+      if (requestId !== latestRequestId) return;
+
+      const resolvedMatch = selectedMatch || matches.find((m) => m.id === matchId);
+      const rules = resolveStadiumRules(stadiumRules, resolvedMatch?.rulesId);
+
+      if (!rules) {
+        container.classList.add('hidden');
+        return;
+      }
+
+      renderStadiumRules(rules, resolvedMatch);
+    } catch (error) {
+      console.error('Error loading stadium rules:', error);
+      if (requestId === latestRequestId) {
+        container.classList.add('hidden');
+      }
+    }
+  }
+
+  window.addEventListener('match:selected', (event: Event) => {
+    const detail = (event as CustomEvent<{ id?: string; match?: Match }>).detail;
+    updateStadiumRules(detail?.match, detail?.id);
   });
 </script>
