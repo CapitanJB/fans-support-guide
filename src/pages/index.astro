@@ -7,15 +7,15 @@ import MatchLogistics from '../components/MatchLogistics.astro';
 import VenueSearch from '../components/VenueSearch.astro';
 import StadiumRules from '../components/StadiumRules.astro';
 import DocumentVault from '../components/DocumentVault.astro';
-import EmergencyContacts from '../components/EmergencyContacts.astro';
 import AboutModal from '../components/AboutModal.astro';
 import ContactModal from '../components/ContactModal.astro';
 
+import { defaultLang } from '../i18n/ui';
 import { useTranslations } from '../i18n/utils';
 const t = useTranslations();
 ---
 
-<html lang="es">
+<html lang={defaultLang}>
 	<head>
 		<meta charset="utf-8" />
 		<link rel="icon" type="image/svg+xml" href="/logos/logo.svg" />
@@ -259,8 +259,6 @@ const t = useTranslations();
 			<StadiumRules />
 
 			<DocumentVault />
-
-			<EmergencyContacts />
 		</main>
 
 		<script is:inline define:vars={{ onlineText: t('status.online'), offlineText: t('status.offline') }}>

@@ -1,22 +1,47 @@
 ---
-// Map.astro - Component for Leaflet.js
+// Map.astro - Interactive offline-ready Leaflet.js map with deep linking and geolocation
 import { useTranslations } from '../i18n/utils';
 const t = useTranslations();
+
+const i18nPayload = {
+  venueLabel: t('map.venue_label'),
+  geoUnsupported: t('map.geo_unsupported'),
+  geoError: t('map.geo_error'),
+  shareBtn: t('map.share_btn'),
+  shareTitle: t('map.share_title'),
+  shareText: t('map.share_text'),
+  categoryTranslations: {
+    Estadio: t('categories.stadium'),
+    Salud: t('categories.health'),
+    Seguridad: t('categories.security'),
+    Transporte: t('categories.transport'),
+    FanZone: t('categories.fanzone'),
+    Parking: t('categories.parking'),
+    Accesos: t('categories.access'),
+    Todos: t('categories.all')
+  }
+};
 ---
 
 <div class="map-controls">
   <div class="filter-bar" id="filter-bar">
-    <button class="filter-btn active" data-category="Todos">{t('categories.all')}</button>
-    <button class="filter-btn" data-category="Estadio">{t('categories.stadium')}</button>
-    <button class="filter-btn" data-category="Transporte">{t('categories.transport')}</button>
-    <button class="filter-btn" data-category="Parking">{t('categories.parking')}</button>
-    <button class="filter-btn" data-category="FanZone">{t('categories.fanzone')}</button>
-    <button class="filter-btn" data-category="Seguridad">{t('categories.security')}</button>
-    <button class="filter-btn" data-category="Salud">{t('categories.health')}</button>
+    <button class="filter-btn active" type="button" data-category="Todos">{t('categories.all')}</button>
+    <button class="filter-btn" type="button" data-category="Estadio">{t('categories.stadium')}</button>
+    <button class="filter-btn" type="button" data-category="Transporte">{t('categories.transport')}</button>
+    <button class="filter-btn" type="button" data-category="Parking">{t('categories.parking')}</button>
+    <button class="filter-btn" type="button" data-category="FanZone">{t('categories.fanzone')}</button>
+    <button class="filter-btn" type="button" data-category="Seguridad">{t('categories.security')}</button>
+    <button class="filter-btn" type="button" data-category="Accesos">{t('categories.access')}</button>
+    <button class="filter-btn" type="button" data-category="Salud">{t('categories.health')}</button>
   </div>
 </div>
 
-<div id="map"></div>
+<div class="map-wrapper">
+  <div id="map"></div>
+  <button id="locate-me-btn" class="locate-btn" type="button" title={t('map.locate_title')}>🎯</button>
+</div>
+
+<script type="application/json" id="map-i18n" set:html={JSON.stringify(i18nPayload)} />
 
 <style>
   .map-controls {
@@ -27,9 +52,47 @@ const t = useTranslations();
     gap: 8px;
     overflow-x: auto;
     padding-bottom: 10px;
-    scrollbar-width: none; /* Firefox */
+    scrollbar-width: none;
   }
-  .filter-bar::-webkit-scrollbar { display: none; } /* Chrome/Safari */
+  .filter-bar::-webkit-scrollbar { display: none; }
+
+  .map-wrapper {
+    position: relative;
+    width: 100%;
+  }
+
+  .locate-btn {
+    position: absolute;
+    bottom: 20px;
+    right: 20px;
+    z-index: 1000;
+    width: 45px;
+    height: 45px;
+    background: var(--bg-secondary);
+    border: 2px solid var(--text-primary);
+    border-radius: 50%;
+    font-size: 1.5rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+    transition: all 0.2s;
+  }
+
+  .locate-btn:active {
+    transform: scale(0.9);
+  }
+
+  .locate-btn.loading {
+    animation: pulse 1s infinite;
+  }
+
+  @keyframes pulse {
+    0% { opacity: 1; }
+    50% { opacity: 0.5; }
+    100% { opacity: 1; }
+  }
 
   .filter-btn {
     white-space: nowrap;
@@ -56,7 +119,6 @@ const t = useTranslations();
     transition: filter 0.3s;
   }
 
-  /* Dark mode map filter */
   [data-theme='dark'] #map {
     filter: invert(100%) hue-rotate(180deg) brightness(95%) contrast(90%);
   }
@@ -67,31 +129,35 @@ const t = useTranslations();
 
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="" />
 
-<script is:inline define:vars={{
-  venueLabel: t('map.venue_label'),
-  categoryTranslations: {
-    'Estadio': t('categories.stadium'),
-    'Salud': t('categories.health'),
-    'Seguridad': t('categories.security'),
-    'Transporte': t('categories.transport'),
-    'FanZone': t('categories.fanzone'),
-    'Parking': t('categories.parking'),
-    'Todos': t('categories.all')
-  }
-}}>
+<script>
   import L from 'leaflet';
-  import { fetchPOIs } from '../services/data-fetch';
+  import { fetchPOIs, type PointOfInterest } from '../services/data-fetch';
+  import type { Match } from '../services/match-service';
 
-  const categoryColors = {
-    'Estadio': '#1a237e',
-    'Salud': '#d32f2f',
-    'Seguridad': '#fbc02d',
-    'Transporte': '#2e7d32',
-    'FanZone': '#7b1fa2',
-    'Parking': '#01579b',
+  const i18nEl = document.getElementById('map-i18n');
+  const i18n = i18nEl?.textContent
+    ? JSON.parse(i18nEl.textContent)
+    : {
+        venueLabel: 'Venue:',
+        geoUnsupported: 'Your browser does not support geolocation.',
+        geoError: 'Could not retrieve your location.',
+        shareBtn: '📤 Share',
+        shareTitle: '📍 Place: {name}',
+        shareText: '{name}: {desc}',
+        categoryTranslations: {}
+      };
+
+  const categoryColors: Record<string, string> = {
+    Estadio: '#1a237e',
+    Accesos: '#ff5722',
+    Salud: '#d32f2f',
+    Seguridad: '#fbc02d',
+    Transporte: '#2e7d32',
+    FanZone: '#7b1fa2',
+    Parking: '#01579b'
   };
 
-  const getIcon = (category) => {
+  const getIcon = (category: string) => {
     const color = categoryColors[category] || '#555';
     return L.divIcon({
       html: `<svg width="32" height="32" viewBox="0 0 24 24" fill="${color}" xmlns="http://www.w3.org/2000/svg"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-12-7zm0 9.5a2.5 2.5 0 010-5 2.5 2.5 0 010 5z"/></svg>`,
@@ -102,15 +168,91 @@ const t = useTranslations();
     });
   };
 
-  let map;
-  let markerGroup;
-  let allPois = [];
+  let map: L.Map;
+  let markerGroup: L.FeatureGroup;
+  let userMarker: L.Marker;
+  let allPois: PointOfInterest[] = [];
   let currentCity = '';
   let currentCategory = 'Todos';
 
+  const updateMarkers = () => {
+    if (!markerGroup) return;
+    markerGroup.clearLayers();
+
+    let filtered = allPois;
+
+    if (currentCity) {
+      filtered = filtered.filter((p) => p.city === currentCity || p.category === 'Seguridad');
+    }
+
+    if (currentCategory !== 'Todos') {
+      filtered = filtered.filter((p) => p.category === currentCategory);
+    }
+
+    if (filtered.length > 0) {
+      const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+      filtered.forEach((poi) => {
+        const translatedCat = i18n.categoryTranslations[poi.category] || poi.category;
+        const shareBtnHtml = canShare
+          ? `<div style="margin-top: 10px;">
+              <button class="share-poi-btn"
+                data-id="${poi.id}"
+                data-name="${poi.name}"
+                data-desc="${poi.description}"
+                style="width: 100%; padding: 8px; cursor: pointer; background: #d32f2f; color: white; border: none; border-radius: 6px; font-weight: bold; display: flex; align-items: center; justify-content: center; gap: 5px;">
+                ${i18n.shareBtn}
+              </button>
+            </div>`
+          : '';
+
+        const marker = L.marker([poi.latitude, poi.longitude], { icon: getIcon(poi.category) }).bindPopup(`
+          <div style="font-family: sans-serif; min-width: 150px;">
+            <h3 style="margin: 0 0 5px 0;">${poi.name}</h3>
+            <p style="margin: 0 0 5px 0;"><b>${translatedCat}</b></p>
+            <p style="margin: 0 0 10px 0; font-size: 0.9rem;">${poi.description}</p>
+            <small style="color: #666;">${poi.address}</small>
+            ${shareBtnHtml}
+          </div>
+        `);
+        markerGroup.addLayer(marker);
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      if (!params.has('poi') && (!currentCity || currentCategory === 'Seguridad')) {
+        map.fitBounds(markerGroup.getBounds(), { padding: [50, 50] });
+      }
+    }
+  };
+
+  const handleDeepLink = () => {
+    const params = new URLSearchParams(window.location.search);
+    const poiId = params.get('poi');
+
+    if (poiId && allPois.length > 0) {
+      const poi = allPois.find((p) => p.id === poiId);
+      if (poi) {
+        if (currentCity && poi.city !== currentCity) {
+          currentCity = '';
+          updateMarkers();
+        }
+
+        const translatedCat = i18n.categoryTranslations[poi.category] || poi.category;
+        setTimeout(() => {
+          map.flyTo([poi.latitude, poi.longitude], 17, { duration: 2 });
+          setTimeout(() => {
+            L.popup()
+              .setLatLng([poi.latitude, poi.longitude])
+              .setContent(`<b>${poi.name}</b><br>${translatedCat}`)
+              .openOn(map);
+          }, 2100);
+        }, 300);
+      }
+    }
+  };
+
   const initMap = async () => {
-    const defaultCenter = [19.3029, -99.1505];
-    
+    const defaultCenter: [number, number] = [40.4168, -3.7038];
     if (map) return;
 
     map = L.map('map').setView(defaultCenter, 13);
@@ -121,64 +263,91 @@ const t = useTranslations();
       attribution: '© OpenStreetMap contributors'
     }).addTo(map);
 
+    // Delegate POI share button clicks once per map instance
+    map.on('popupopen', (e) => {
+      const container = e.popup.getElement();
+      const btn = container?.querySelector('.share-poi-btn') as HTMLElement | null;
+      if (btn && !btn.dataset.bound) {
+        btn.dataset.bound = 'true';
+        btn.addEventListener('click', async () => {
+          const id = btn.dataset.id || '';
+          const name = btn.dataset.name || '';
+          const desc = btn.dataset.desc || '';
+
+          const shareUrl = new URL(window.location.origin + window.location.pathname);
+          shareUrl.searchParams.set('poi', id);
+
+          try {
+            await navigator.share({
+              title: i18n.shareTitle.replace('{name}', name),
+              text: i18n.shareText.replace('{name}', name).replace('{desc}', desc),
+              url: shareUrl.toString()
+            });
+          } catch (err) {
+            console.error('Error sharing POI:', err);
+          }
+        });
+      }
+    });
+
     allPois = await fetchPOIs();
     updateMarkers();
+    handleDeepLink();
 
-    // Setup filter listeners
     const buttons = document.querySelectorAll('.filter-btn');
-    buttons.forEach(btn => {
+    buttons.forEach((btn) => {
       btn.addEventListener('click', (e) => {
-        const target = e.currentTarget;
+        const target = e.currentTarget as HTMLButtonElement;
         currentCategory = target.dataset.category || 'Todos';
-        
-        buttons.forEach(b => b.classList.remove('active'));
+
+        buttons.forEach((b) => b.classList.remove('active'));
         target.classList.add('active');
-        
+
         updateMarkers();
       });
     });
-  };
 
-  const updateMarkers = () => {
-    if (!markerGroup) return;
-    markerGroup.clearLayers();
-
-    let filtered = allPois;
-
-    // Filter by City if context exists, but KEEP 'Seguridad' category globally
-    if (currentCity) {
-      filtered = filtered.filter(p => p.city === currentCity || p.category === 'Seguridad');
-    }
-
-    // Filter by Category
-    if (currentCategory !== 'Todos') {
-      filtered = filtered.filter(p => p.category === currentCategory);
-    }
-
-    if (filtered.length > 0) {
-      filtered.forEach(poi => {
-        const translatedCat = categoryTranslations[poi.category] || poi.category;
-        const marker = L.marker([poi.latitude, poi.longitude], { icon: getIcon(poi.category) })
-          .bindPopup(`
-            <div style="font-family: sans-serif;">
-              <h3 style="margin: 0 0 5px 0;">${poi.name}</h3>
-              <p style="margin: 0 0 5px 0;"><b>${translatedCat}</b></p>
-              <p style="margin: 0;">${poi.description}</p>
-              <small>${poi.address}</small>
-            </div>
-          `);
-        markerGroup.addLayer(marker);
-      });
-
-      if (currentCategory === 'Seguridad' || !currentCity) {
-        map.fitBounds(markerGroup.getBounds(), { padding: [50, 50] });
+    const locateBtn = document.getElementById('locate-me-btn');
+    locateBtn?.addEventListener('click', () => {
+      if (!navigator.geolocation) {
+        alert(i18n.geoUnsupported);
+        return;
       }
-    }
+
+      locateBtn.classList.add('loading');
+
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const { latitude, longitude } = position.coords;
+
+          if (userMarker) {
+            userMarker.setLatLng([latitude, longitude]);
+          } else {
+            userMarker = L.marker([latitude, longitude], {
+              icon: L.divIcon({
+                html: `<div style="background: #2196f3; width: 15px; height: 15px; border-radius: 50%; border: 3px solid white; box-shadow: 0 0 10px rgba(0,0,0,0.5);"></div>`,
+                className: 'user-location-marker',
+                iconSize: [15, 15],
+                iconAnchor: [7.5, 7.5]
+              })
+            }).addTo(map);
+          }
+
+          map.flyTo([latitude, longitude], 16);
+          locateBtn.classList.remove('loading');
+        },
+        (error) => {
+          console.error('Geolocation error:', error);
+          alert(i18n.geoError);
+          locateBtn.classList.remove('loading');
+        },
+        { enableHighAccuracy: true }
+      );
+    });
   };
 
-  // Listen for match selection
-  window.addEventListener('match:selected', (e) => {
-    const match = e.detail.match;
+  window.addEventListener('match:selected', (e: Event) => {
+    const match = (e as CustomEvent<{ match?: Match }>).detail?.match;
     if (!match) return;
 
     currentCity = match.city;
@@ -188,19 +357,19 @@ const t = useTranslations();
       map.flyTo([match.stadium.latitude, match.stadium.longitude], 15, {
         duration: 1.5
       });
-      
+
       setTimeout(() => {
         L.popup()
-          .setLatLng([match.stadium.latitude, match.stadium.longitude])
-          .setContent(`<b>${venueLabel} ${match.stadium.name}</b><br>${match.homeTeam} vs ${match.awayTeam}`)
+          .setLatLng([match.stadium!.latitude, match.stadium!.longitude])
+          .setContent(`<b>${i18n.venueLabel} ${match.stadium!.name}</b><br>${match.homeTeam} vs ${match.awayTeam}`)
           .openOn(map);
       }, 1600);
     }
   });
 
-  window.addEventListener('map:center', (e) => {
+  window.addEventListener('map:center', (e: Event) => {
     if (!map) return;
-    const { lat, lon, name } = e.detail;
+    const { lat, lon, name } = (e as CustomEvent<{ lat: number; lon: number; name: string }>).detail;
     map.setView([lat, lon], 16);
     L.popup().setLatLng([lat, lon]).setContent(`<b>${name}</b>`).openOn(map);
   });
